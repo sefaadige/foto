@@ -109,7 +109,7 @@
 <script>
 (function () {
   var $ = function (id) { return document.getElementById(id); };
-  var DB = null, items = [], yukluyor = false, sayac = 0, hazirlaniyor = 0;
+  var DB = null, items = [], yukluyor = false, sayac = 0, hazirlaniyor = 0, hazirBasarisiz = 0, hazirSebep = '';
 
   function ls(k, v) {
     try {
@@ -165,24 +165,37 @@
       im.src = u;
     });
   }
-  async function canvasYap(blob, maxK) {
-    var r = await imgYukle(blob), im = r.im;
-    var w = im.naturalWidth, h = im.naturalHeight, o = Math.max(w, h), k = o > maxK ? maxK / o : 1;
+  async function bitmapAl(blob) {
+    if (window.createImageBitmap) {
+      try { return await createImageBitmap(blob); } catch (e) {}
+    }
+    var r = await imgYukle(blob); r.im._u = r.u; return r.im;
+  }
+  function bitmapKapat(b) {
+    try { if (b.close) b.close(); if (b._u) URL.revokeObjectURL(b._u); } catch (e) {}
+  }
+  function kucultCiz(b, maxK) {
+    var w = b.width || b.naturalWidth, h = b.height || b.naturalHeight, o = Math.max(w, h);
+    var k = o > maxK ? maxK / o : 1;
     var c = document.createElement('canvas');
     c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
-    c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
-    URL.revokeObjectURL(r.u);
+    c.getContext('2d').drawImage(b, 0, 0, c.width, c.height);
     return c;
   }
-  async function kucult(blob) {
+  function canvasBosalt(c) { c.width = 0; c.height = 0; }
+  // Foto bir kere açılır; küçük resim ve (istenirse) küçültülmüş kopya ondan üretilir.
+  async function fotoHazirla(blob, orijinal) {
+    var thumb = '', kucuk = null, b = null;
     try {
-      var c = await canvasYap(blob, 2048);
-      return await new Promise(function (res) { c.toBlob(res, 'image/jpeg', 0.85); });
-    } catch (e) { return null; }
-  }
-  async function kucukResim(blob) {
-    try { var c = await canvasYap(blob, 96); return c.toDataURL('image/jpeg', 0.6); }
-    catch (e) { return ''; }
+      b = await bitmapAl(blob);
+      var ct = kucultCiz(b, 96); thumb = ct.toDataURL('image/jpeg', 0.6); canvasBosalt(ct);
+      if (!orijinal) {
+        var ck = kucultCiz(b, 2048);
+        kucuk = await new Promise(function (res) { ck.toBlob(res, 'image/jpeg', 0.85); });
+        canvasBosalt(ck);
+      }
+    } catch (e) {} finally { if (b) bitmapKapat(b); }
+    return { thumb: thumb, kucuk: kucuk };
   }
   function base64(blob) {
     return new Promise(function (res, rej) {
@@ -250,6 +263,7 @@
     if (bekleyen) oz += ' · ' + bekleyen + ' bekliyor';
     if (hatali) oz += ' · ' + hatali + ' hatalı';
     if (hazirlaniyor) oz += ' · ' + hazirlaniyor + ' hazırlanıyor';
+    if (hazirBasarisiz) oz += ' · ' + hazirBasarisiz + ' okunamadı (' + hazirSebep + ')';
     $('ozet').textContent = oz;
     $('cubuk').style.width = (toplam ? tamam / toplam * 100 : 0) + '%';
     $('ag').textContent = navigator.onLine ? 'çevrimiçi' : 'çevrimdışı';
@@ -296,6 +310,7 @@
     if (!dosya) { uyari('Önce dosya adını yazın.', 'hata'); return; }
     uyari('');
     gecmisEkle(dosya);
+    hazirBasarisiz = 0; hazirSebep = '';
     hazirlaniyor += liste.length; ciz();
     for (var i = 0; i < liste.length; i++) {
       var f = liste[i];
@@ -304,15 +319,15 @@
         var buf = await f.arrayBuffer();
         var blob = new Blob([buf], { type: f.type || 'image/jpeg' });
         buf = null;
-        var thumb = await kucukResim(blob);
-        if (!$('orijinal').checked) { var k = await kucult(blob); if (k) blob = k; }
+        var hz = await fotoHazirla(blob, $('orijinal').checked);
+        if (hz.kucuk) blob = hz.kucuk;
         var it = { id: uid(), dosya: dosya, kisi: kisi, aciklama: '', ad: f.name || 'foto.jpg',
-                   mime: blob.type || 'image/jpeg', blob: blob, thumb: thumb,
+                   mime: blob.type || 'image/jpeg', blob: blob, thumb: hz.thumb,
                    durum: 'bekliyor', sira: null, t: Date.now() };
         await dbYaz(it);
         items.push(it);
       } catch (e) {
-        uyari('Bir foto okunamadı, tekrar seçin: ' + (f.name || ''), 'hata');
+        hazirBasarisiz++; hazirSebep = (e && (e.name || e.message)) || 'bilinmeyen';
       }
       hazirlaniyor--; ciz();
       yukle();
@@ -359,23 +374,28 @@
         var it = items.find(function (x) { return x.durum === 'bekliyor' && x.blob; });
         if (!it) return;
         it.durum = 'yukleniyor'; ciz();
-        var r;
-        try { r = await gonder(it); }
-        catch (e) {
-          it.durum = 'bekliyor'; ciz(); dur = true;
-          uyari('Bağlantı yok veya zayıf. İnternet gelince kendiliğinden devam eder.', '');
-          return;
-        }
-        if (r && r.ok) {
-          it.durum = 'tamam'; it.sira = r.sira; it.blob = null; it.hata = '';
-          await dbYaz(it); uyari('');
-        } else if (r && r.hata === 'yetki') {
-          it.durum = 'bekliyor'; dur = true; ciz();
-          uyari('Erişim kodu yanlış. Ayarlardan düzeltin.', 'hata'); ayarAc(true);
-          return;
-        } else {
-          it.durum = 'hata'; it.hata = (r && r.hata) || 'bilinmeyen hata';
-          await dbYaz(it);
+        try {
+          var r;
+          try { r = await gonder(it); }
+          catch (e) {
+            it.durum = 'bekliyor'; ciz(); dur = true;
+            uyari('Bağlantı yok veya zayıf. İnternet gelince kendiliğinden devam eder.', '');
+            return;
+          }
+          if (r && r.ok) {
+            it.durum = 'tamam'; it.sira = r.sira; it.blob = null; it.hata = '';
+            await dbYaz(it); uyari('');
+          } else if (r && r.hata === 'yetki') {
+            it.durum = 'bekliyor'; dur = true; ciz();
+            uyari('Erişim kodu yanlış. Ayarlardan düzeltin.', 'hata'); ayarAc(true);
+            return;
+          } else {
+            it.durum = 'hata'; it.hata = (r && r.hata) || 'bilinmeyen hata';
+            await dbYaz(it);
+          }
+        } catch (e) {
+          it.durum = 'hata'; it.hata = 'Beklenmeyen: ' + ((e && e.message) || e);
+          try { await dbYaz(it); } catch (e2) {}
         }
         ciz();
       }
