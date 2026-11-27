@@ -1,6 +1,6 @@
 // Uygulama dosyalarını telefonda saklar, internet olmasa da açılır.
 // Güncelleme sonrası eski önbellek kalırsa AD değerini değiştirin (foto-v2 gibi).
-const AD = 'foto-v3';
+const AD = 'foto-v4';
 const DOSYALAR = ['./', 'index.html', 'manifest.json', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', (e) => {
@@ -17,6 +17,26 @@ self.addEventListener('activate', (e) => {
 
 self.addEventListener('fetch', (e) => {
   const r = e.request;
+  const u = new URL(r.url);
+  // Galeriden "Paylaş → Ekspertiz Foto" ile gelen fotolar
+  if (r.method === 'POST' && u.origin === location.origin && u.pathname.endsWith('/paylas')) {
+    e.respondWith((async () => {
+      try {
+        const fd = await r.formData();
+        const c = await caches.open('paylasilan');
+        let i = 0;
+        for (const f of fd.getAll('fotolar')) {
+          if (typeof f === 'string') continue;
+          await c.put(
+            new URL('paylasilan-' + Date.now() + '-' + (i++), self.registration.scope).href,
+            new Response(f, { headers: { 'Content-Type': f.type || 'image/jpeg', 'X-Ad': encodeURIComponent(f.name || 'foto.jpg') } })
+          );
+        }
+      } catch (err) {}
+      return Response.redirect(new URL('./?paylasildi=1', self.registration.scope).href, 303);
+    })());
+    return;
+  }
   if (r.method !== 'GET' || new URL(r.url).origin !== location.origin) return;
   e.respondWith(
     caches.match(r, { ignoreSearch: true }).then((c) => {

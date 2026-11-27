@@ -81,8 +81,13 @@
     <label class="btn" for="cek" style="margin:0;color:#fff;font-size:16px">📷 Foto çek</label>
     <label class="btn ikincil" for="galeri" style="margin:0;font-size:16px;color:var(--ana)">🖼 Galeriden seç</label>
   </div>
+  <div style="margin-top:8px">
+    <label class="btn ikincil" for="dosyadan" style="display:block;margin:0;font-size:16px;color:var(--ana)">📁 Dosyalardan seç (çok sayıda)</label>
+  </div>
+  <button id="paylasBtn" class="gizli" style="width:100%;margin-top:8px"></button>
   <input type="file" id="cek" accept="image/*" capture="environment">
   <input type="file" id="galeri" accept="image/*" multiple>
+  <input type="file" id="dosyadan" accept="image/*,application/pdf" multiple>
   <label style="display:flex;gap:8px;align-items:center;margin-top:12px;">
     <input type="checkbox" id="orijinal"> Orijinal dosyayı gönder (fotoları seçmeden ÖNCE işaretleyin; daha yavaş, çekim tarihi bilgisi korunur)
   </label>
@@ -339,6 +344,7 @@
   }
   $('cek').addEventListener('change', function () { secildi(this); });
   $('galeri').addEventListener('change', function () { secildi(this); });
+  $('dosyadan').addEventListener('change', function () { secildi(this); });
 
   /* ---------- Dosya adı geçmişi ---------- */
   function gecmis() { try { return JSON.parse(ls('gecmis') || '[]'); } catch (e) { return []; } }
@@ -426,6 +432,39 @@
     if (navigator.onLine && items.some(function (x) { return x.durum === 'bekliyor'; })) yukle();
   }, 30000);
 
+  /* ---------- Galeriden Paylaş ile gelen fotolar ---------- */
+  async function paylasilanSay() {
+    try {
+      if (!window.caches) return 0;
+      var c = await caches.open('paylasilan');
+      return (await c.keys()).length;
+    } catch (e) { return 0; }
+  }
+  async function paylasilanlariAl() {
+    var sayi = await paylasilanSay();
+    if (!sayi) { $('paylasBtn').classList.add('gizli'); return; }
+    if (!$('dosya').value.trim()) {
+      $('paylasBtn').textContent = '📥 Paylaşılan ' + sayi + ' fotoyu ekle (önce dosya adını yazın)';
+      $('paylasBtn').classList.remove('gizli');
+      uyari('Paylaşılan fotolar bekliyor. Dosya adını yazıp aşağıdaki butona basın.', 'hata');
+      return;
+    }
+    $('paylasBtn').classList.add('gizli');
+    try {
+      var c = await caches.open('paylasilan');
+      var keys = await c.keys(), liste = [];
+      for (var i = 0; i < keys.length; i++) {
+        var r = await c.match(keys[i]);
+        var b = await r.blob();
+        var ad = decodeURIComponent(r.headers.get('X-Ad') || ('foto' + i + '.jpg'));
+        liste.push(new File([b], ad, { type: b.type || 'image/jpeg' }));
+      }
+      await ekle(liste);
+      for (var j = 0; j < keys.length; j++) await c.delete(keys[j]);
+    } catch (e) { uyari('Paylaşılan fotolar eklenemedi.', 'hata'); }
+  }
+  $('paylasBtn').addEventListener('click', paylasilanlariAl);
+
   /* ---------- Başlangıç ---------- */
   $('dosya').value = ls('dosya'); $('kisi').value = ls('kisi');
   $('dosya').addEventListener('input', function () { ls('dosya', this.value); });
@@ -443,6 +482,8 @@
     }
     if (!ayarVar()) ayarAc(true);
     ciz(); yukle();
+    if (location.search.indexOf('paylasildi') >= 0) history.replaceState(null, '', location.pathname);
+    paylasilanlariAl();
   })();
 
   if ('serviceWorker' in navigator) {
