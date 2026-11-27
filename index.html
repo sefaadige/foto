@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1a6fd4">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Ekspertiz Foto</title>
+<style>
+  :root { --bg:#f4f5f7; --kart:#fff; --yazi:#1c1e21; --soluk:#6b7280; --ana:#1a6fd4; --ok:#188a3e; --hata:#c62828; --bekle:#b26a00; --cizgi:#d9dce1; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#16181b; --kart:#202327; --yazi:#eceef1; --soluk:#9aa1ab; --ana:#4c93ea; --ok:#4cc474; --hata:#ef6b6b; --bekle:#e0a23a; --cizgi:#363a40; }
+  }
+  * { box-sizing: border-box; }
+  html { background:var(--bg); }
+  body { margin:0; padding:12px; padding-top:calc(12px + env(safe-area-inset-top, 0px)); padding-bottom:calc(12px + env(safe-area-inset-bottom, 0px)); background:var(--bg); color:var(--yazi); font:16px/1.4 system-ui, sans-serif; max-width:640px; margin-inline:auto; }
+  .ust { display:flex; align-items:center; justify-content:space-between; margin-bottom:10px; }
+  .ust h1 { font-size:19px; margin:0; }
+  .rozet { font-size:12px; padding:3px 9px; border-radius:20px; border:1px solid var(--cizgi); color:var(--soluk); }
+  .rozet.cevrimici { color:var(--ok); border-color:var(--ok); }
+  .rozet.cevrimdisi { color:var(--bekle); border-color:var(--bekle); }
+  .kart { background:var(--kart); border:1px solid var(--cizgi); border-radius:12px; padding:12px; margin-bottom:12px; }
+  label { display:block; font-size:13px; color:var(--soluk); margin:8px 0 4px; }
+  input[type=text], input[type=url], input[type=password] { width:100%; padding:10px; font-size:16px; border:1px solid var(--cizgi); border-radius:8px; background:var(--bg); color:var(--yazi); }
+  button, .btn { display:inline-block; padding:12px 14px; font-size:16px; border:0; border-radius:10px; background:var(--ana); color:#fff; cursor:pointer; text-align:center; font-family:inherit; }
+  .btn.ikincil, button.ikincil { background:transparent; color:var(--ana); border:1px solid var(--ana); }
+  button:disabled { opacity:.5; }
+  .satir { display:flex; gap:8px; } .satir > * { flex:1; }
+  .oge { display:flex; gap:10px; padding:8px 0; border-top:1px solid var(--cizgi); align-items:center; }
+  .oge:first-child { border-top:0; }
+  .oge img, .oge .bos { width:64px; height:64px; object-fit:cover; border-radius:8px; flex:none; background:var(--cizgi); }
+  .oge .orta { flex:1; min-width:0; }
+  .oge input { padding:6px 8px; font-size:15px; }
+  .alt { font-size:12px; margin-top:2px; color:var(--soluk); }
+  .alt.tamam { color:var(--ok); } .alt.hata { color:var(--hata); } .alt.bekliyor { color:var(--bekle); }
+  .sil { background:none; color:var(--soluk); padding:6px 10px; font-size:20px; flex:none; }
+  .bar { height:8px; background:var(--cizgi); border-radius:4px; overflow:hidden; margin:8px 0; }
+  .bar > div { height:100%; width:0; background:var(--ok); transition:width .2s; }
+  .kucuk { font-size:13px; color:var(--soluk); }
+  .mesaj { font-size:13px; margin-top:6px; }
+  .mesaj.hata { color:var(--hata); } .mesaj.ok { color:var(--ok); }
+  input[type=file] { display:none; }
+  .gizli { display:none; }
+</style>
+</head>
+<body>
+
+<div class="ust">
+  <h1>📷 Ekspertiz Foto</h1>
+  <div>
+    <span class="rozet" id="ag">…</span>
+    <button class="ikincil" id="ayarBtn" style="padding:4px 10px;font-size:16px;margin-left:6px">⚙</button>
+  </div>
+</div>
+
+<div class="kart gizli" id="ayarKart">
+  <div style="font-weight:600">Bağlantı ayarı</div>
+  <div class="kucuk">Bu bilgileri ofis verecek. Bir kere girilir, telefonda kalır.</div>
+  <label for="url">Bağlantı adresi (Apps Script / exec ile biten)</label>
+  <input type="url" id="url" placeholder="https://script.google.com/macros/s/.../exec" autocapitalize="off" autocorrect="off">
+  <label for="kod">Erişim kodu</label>
+  <input type="password" id="kod" autocapitalize="off" autocorrect="off">
+  <div class="satir" style="margin-top:10px">
+    <button id="ayarKaydet">Kaydet ve dene</button>
+  </div>
+  <div class="mesaj" id="ayarMesaj"></div>
+</div>
+
+<div class="kart">
+  <label for="dosya" style="margin-top:0">Dosya adı / hasar no (klasör adı olur)</label>
+  <input type="text" id="dosya" list="dosyalar" placeholder="ör. Deha Yalıtım - Flowmetre">
+  <datalist id="dosyalar"></datalist>
+  <label for="kisi">Çeken kişi</label>
+  <input type="text" id="kisi" placeholder="Adınız">
+</div>
+
+<div class="kart">
+  <div class="satir">
+    <label class="btn" for="cek" style="margin:0;color:#fff;font-size:16px">📷 Foto çek</label>
+    <label class="btn ikincil" for="galeri" style="margin:0;font-size:16px;color:var(--ana)">🖼 Galeriden seç</label>
+  </div>
+  <input type="file" id="cek" accept="image/*" capture="environment">
+  <input type="file" id="galeri" accept="image/*" multiple>
+  <label style="display:flex;gap:8px;align-items:center;margin-top:12px;">
+    <input type="checkbox" id="orijinal"> Orijinal dosyayı gönder (fotoları seçmeden ÖNCE işaretleyin; daha yavaş, çekim tarihi bilgisi korunur)
+  </label>
+</div>
+
+<datalist id="oneriler">
+  <option value="Genel görünüm"><option value="Cihaz etiketi"><option value="Seri no">
+  <option value="Hasar yeri"><option value="Hasarlı parça"><option value="Onarım sonrası">
+  <option value="Servis raporu"><option value="Fatura">
+</datalist>
+
+<div class="kart gizli" id="listeKart">
+  <div id="ozet" style="font-weight:600"></div>
+  <div class="bar"><div id="cubuk"></div></div>
+  <div id="liste"></div>
+  <div class="satir" style="margin-top:10px">
+    <button id="yukleBtn">⬆ Şimdi yükle</button>
+    <button id="temizleBtn" class="ikincil">Yüklenenleri listeden kaldır</button>
+  </div>
+  <div class="mesaj" id="uyari"></div>
+  <div class="kucuk" style="margin-top:8px">Bekleyen fotolar uygulamada güvende durur, internet gelince kendiliğinden yüklenir. Yükleme bitmeden uygulamayı kaldırmayın veya verilerini silmeyin.</div>
+</div>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var DB = null, items = [], yukluyor = false, sayac = 0, hazirlaniyor = 0;
+
+  function ls(k, v) {
+    try {
+      if (v === undefined) return localStorage.getItem(k) || '';
+      localStorage.setItem(k, v);
+    } catch (e) { return ''; }
+  }
+  function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8) + (sayac++); }
+  function bekle(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  function uyari(m, tur) { var u = $('uyari'); u.textContent = m || ''; u.className = 'mesaj' + (tur ? ' ' + tur : ''); }
+
+  /* ---------- IndexedDB kuyruğu ---------- */
+  function dbAc() {
+    return new Promise(function (res, rej) {
+      var r = indexedDB.open('foto-kuyruk', 1);
+      r.onupgradeneeded = function () { r.result.createObjectStore('kuyruk', { keyPath: 'sn', autoIncrement: true }); };
+      r.onsuccess = function () { res(r.result); };
+      r.onerror = function () { rej(r.error); };
+    });
+  }
+  function dbYaz(it) {
+    return new Promise(function (res, rej) {
+      var tx = DB.transaction('kuyruk', 'readwrite');
+      var rq = tx.objectStore('kuyruk').put(it);
+      rq.onsuccess = function () { it.sn = rq.result; };
+      tx.oncomplete = function () { res(it); };
+      tx.onerror = function () { rej(tx.error); };
+      tx.onabort = function () { rej(tx.error || new Error('Kayıt başarısız')); };
+    });
+  }
+  function dbSil(sn) {
+    return new Promise(function (res, rej) {
+      var tx = DB.transaction('kuyruk', 'readwrite');
+      tx.objectStore('kuyruk').delete(sn);
+      tx.oncomplete = function () { res(); };
+      tx.onerror = function () { rej(tx.error); };
+    });
+  }
+  function dbHepsi() {
+    return new Promise(function (res, rej) {
+      var rq = DB.transaction('kuyruk', 'readonly').objectStore('kuyruk').getAll();
+      rq.onsuccess = function () { res(rq.result); };
+      rq.onerror = function () { rej(rq.error); };
+    });
+  }
+
+  /* ---------- Resim işleme ---------- */
+  function imgYukle(blob) {
+    return new Promise(function (res, rej) {
+      var u = URL.createObjectURL(blob), im = new Image();
+      im.onload = function () { res({ im: im, u: u }); };
+      im.onerror = function () { URL.revokeObjectURL(u); rej(new Error('decode')); };
+      im.src = u;
+    });
+  }
+  async function canvasYap(blob, maxK) {
+    var r = await imgYukle(blob), im = r.im;
+    var w = im.naturalWidth, h = im.naturalHeight, o = Math.max(w, h), k = o > maxK ? maxK / o : 1;
+    var c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
+    c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+    URL.revokeObjectURL(r.u);
+    return c;
+  }
+  async function kucult(blob) {
+    try {
+      var c = await canvasYap(blob, 2560);
+      return await new Promise(function (res) { c.toBlob(res, 'image/jpeg', 0.9); });
+    } catch (e) { return null; }
+  }
+  async function kucukResim(blob) {
+    try { var c = await canvasYap(blob, 96); return c.toDataURL('image/jpeg', 0.6); }
+    catch (e) { return ''; }
+  }
+  function base64(blob) {
+    return new Promise(function (res, rej) {
+      var r = new FileReader();
+      r.onload = function () { res(String(r.result).split(',')[1]); };
+      r.onerror = function () { rej(new Error('Dosya okunamadı')); };
+      r.readAsDataURL(blob);
+    });
+  }
+
+  /* ---------- Ayarlar ---------- */
+  function ayarVar() { return !!(ls('url') && ls('kod')); }
+  function ayarAc(ac) { $('ayarKart').classList.toggle('gizli', ac === false); if (ac !== false) { $('url').value = ls('url'); $('kod').value = ls('kod'); } }
+
+  $('ayarBtn').addEventListener('click', function () { ayarAc($('ayarKart').classList.contains('gizli')); });
+  $('ayarKaydet').addEventListener('click', async function () {
+    var u = $('url').value.trim(), k = $('kod').value.trim(), m = $('ayarMesaj');
+    if (!u || !k) { m.className = 'mesaj hata'; m.textContent = 'Adres ve kod gerekli.'; return; }
+    ls('url', u); ls('kod', k);
+    m.className = 'mesaj'; m.textContent = 'Deneniyor...';
+    try {
+      var r = await servis({ islem: 'test' }, 30000);
+      if (r.ok) { m.className = 'mesaj ok'; m.textContent = 'Bağlantı tamam ✓'; setTimeout(function () { ayarAc(false); }, 800); yukle(); }
+      else if (r.hata === 'yetki') { m.className = 'mesaj hata'; m.textContent = 'Erişim kodu yanlış.'; }
+      else { m.className = 'mesaj hata'; m.textContent = r.hata || 'Bağlantı kurulamadı.'; }
+    } catch (e) { m.className = 'mesaj hata'; m.textContent = 'Sunucuya ulaşılamadı. İnternet veya adres kontrol edilmeli.'; }
+  });
+
+  // Kurulum linki: ...#u=<adres>&t=<kod>
+  (function () {
+    var h = location.hash.replace(/^#/, '');
+    if (!h) return;
+    var p = new URLSearchParams(h);
+    if (p.get('u') && p.get('t')) {
+      ls('url', p.get('u')); ls('kod', p.get('t'));
+      history.replaceState(null, '', location.pathname);
+    }
+  })();
+
+  /* ---------- Sunucu çağrısı ---------- */
+  async function servis(govde, zamanAsimi) {
+    govde.kod = ls('kod');
+    var ctl = new AbortController();
+    var tm = setTimeout(function () { ctl.abort(); }, zamanAsimi || 120000);
+    try {
+      var r = await fetch(ls('url'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(govde), signal: ctl.signal, redirect: 'follow'
+      });
+      var txt = await r.text();
+      try { return JSON.parse(txt); }
+      catch (e) { return { ok: false, hata: 'Sunucu yanıtı anlaşılamadı (adres veya erişim ayarı yanlış olabilir)' }; }
+    } finally { clearTimeout(tm); }
+  }
+
+  /* ---------- Liste ---------- */
+  function ciz() {
+    var toplam = items.length;
+    var tamam = items.filter(function (x) { return x.durum === 'tamam'; }).length;
+    var bekleyen = items.filter(function (x) { return x.durum === 'bekliyor' || x.durum === 'yukleniyor'; }).length;
+    var hatali = items.filter(function (x) { return x.durum === 'hata'; }).length;
+    $('listeKart').classList.toggle('gizli', !toplam && !hazirlaniyor);
+    var oz = tamam + ' yüklendi';
+    if (bekleyen) oz += ' · ' + bekleyen + ' bekliyor';
+    if (hatali) oz += ' · ' + hatali + ' hatalı';
+    if (hazirlaniyor) oz += ' · ' + hazirlaniyor + ' hazırlanıyor';
+    $('ozet').textContent = oz;
+    $('cubuk').style.width = (toplam ? tamam / toplam * 100 : 0) + '%';
+    $('ag').textContent = navigator.onLine ? 'çevrimiçi' : 'çevrimdışı';
+    $('ag').className = 'rozet ' + (navigator.onLine ? 'cevrimici' : 'cevrimdisi');
+
+    var kutu = $('liste');
+    kutu.innerHTML = '';
+    items.forEach(function (it) {
+      var d = document.createElement('div'); d.className = 'oge';
+      var img;
+      if (it.thumb) { img = document.createElement('img'); img.src = it.thumb; }
+      else { img = document.createElement('div'); img.className = 'bos'; }
+      var orta = document.createElement('div'); orta.className = 'orta';
+      var inp = document.createElement('input'); inp.type = 'text';
+      inp.placeholder = 'Açıklama (isteğe bağlı)'; inp.value = it.aciklama || '';
+      inp.setAttribute('list', 'oneriler');
+      inp.disabled = it.durum === 'tamam' || it.durum === 'yukleniyor';
+      inp.addEventListener('input', function () { it.aciklama = inp.value; });
+      inp.addEventListener('change', function () { if (it.blob) dbYaz(it); });
+      var alt = document.createElement('div');
+      var etiket = it.durum === 'tamam' ? 'Yüklendi ✓ (No: ' + ('00' + it.sira).slice(-3) + ')'
+        : it.durum === 'yukleniyor' ? 'Yükleniyor...'
+        : it.durum === 'hata' ? 'Hata: ' + (it.hata || 'tekrar deneyin')
+        : 'Bekliyor (internet gelince yüklenir)';
+      alt.className = 'alt ' + it.durum;
+      alt.textContent = it.dosya + ' · ' + etiket;
+      orta.appendChild(inp); orta.appendChild(alt);
+      d.appendChild(img); d.appendChild(orta);
+      if (it.durum !== 'tamam' && it.durum !== 'yukleniyor') {
+        var s = document.createElement('button'); s.className = 'sil'; s.textContent = '×';
+        s.addEventListener('click', async function () {
+          items = items.filter(function (x) { return x !== it; });
+          await dbSil(it.sn); ciz();
+        });
+        d.appendChild(s);
+      }
+      kutu.appendChild(d);
+    });
+  }
+
+  /* ---------- Foto ekleme ---------- */
+  async function ekle(liste) {
+    var dosya = $('dosya').value.trim(), kisi = $('kisi').value.trim();
+    if (!dosya) { uyari('Önce dosya adını yazın.', 'hata'); return; }
+    uyari('');
+    gecmisEkle(dosya);
+    hazirlaniyor += liste.length; ciz();
+    for (var i = 0; i < liste.length; i++) {
+      var f = liste[i];
+      try {
+        // Seçilir seçilmez belleğe alınır (Android galeri dosyaları sonradan okunamayabiliyor)
+        var buf = await f.arrayBuffer();
+        var blob = new Blob([buf], { type: f.type || 'image/jpeg' });
+        buf = null;
+        var thumb = await kucukResim(blob);
+        if (!$('orijinal').checked) { var k = await kucult(blob); if (k) blob = k; }
+        var it = { id: uid(), dosya: dosya, kisi: kisi, aciklama: '', ad: f.name || 'foto.jpg',
+                   mime: blob.type || 'image/jpeg', blob: blob, thumb: thumb,
+                   durum: 'bekliyor', sira: null, t: Date.now() };
+        await dbYaz(it);
+        items.push(it);
+      } catch (e) {
+        uyari('Bir foto okunamadı, tekrar seçin: ' + (f.name || ''), 'hata');
+      }
+      hazirlaniyor--; ciz();
+      yukle();
+    }
+  }
+  function secildi(inp) {
+    var liste = Array.prototype.slice.call(inp.files);
+    ekle(liste).then(function () { inp.value = ''; });
+  }
+  $('cek').addEventListener('change', function () { secildi(this); });
+  $('galeri').addEventListener('change', function () { secildi(this); });
+
+  /* ---------- Dosya adı geçmişi ---------- */
+  function gecmis() { try { return JSON.parse(ls('gecmis') || '[]'); } catch (e) { return []; } }
+  function gecmisEkle(d) {
+    var g = gecmis().filter(function (x) { return x !== d; }); g.unshift(d);
+    ls('gecmis', JSON.stringify(g.slice(0, 15))); gecmisCiz();
+  }
+  function gecmisCiz() {
+    var dl = $('dosyalar'); dl.innerHTML = '';
+    gecmis().forEach(function (d) { var o = document.createElement('option'); o.value = d; dl.appendChild(o); });
+  }
+
+  /* ---------- Yükleme döngüsü ---------- */
+  async function gonder(it) {
+    var veri = await base64(it.blob);
+    try {
+      return await servis({ islem: 'yukle', dosya: it.dosya, kisi: it.kisi, id: it.id, ad: it.ad,
+                            mime: it.mime, veri: veri, aciklama: it.aciklama || '' });
+    } catch (e) { throw { ag: true }; }
+  }
+
+  async function yukle(elle) {
+    if (yukluyor) return;
+    if (!ayarVar()) { if (items.length) { ayarAc(true); uyari('Önce bağlantı ayarını girin.', 'hata'); } return; }
+    if (elle) {
+      items.forEach(function (x) { if (x.durum === 'hata' && x.blob) x.durum = 'bekliyor'; });
+    }
+    yukluyor = true;
+    try {
+      while (true) {
+        var it = items.find(function (x) { return x.durum === 'bekliyor' && x.blob; });
+        if (!it) break;
+        it.durum = 'yukleniyor'; ciz();
+        var r;
+        try { r = await gonder(it); }
+        catch (e) {
+          it.durum = 'bekliyor'; ciz();
+          uyari('Bağlantı yok veya zayıf. İnternet gelince kendiliğinden devam eder.', '');
+          break;
+        }
+        if (r && r.ok) {
+          it.durum = 'tamam'; it.sira = r.sira; it.blob = null; it.hata = '';
+          await dbYaz(it); uyari('');
+        } else if (r && r.hata === 'yetki') {
+          it.durum = 'bekliyor'; ciz();
+          uyari('Erişim kodu yanlış. Ayarlardan düzeltin.', 'hata'); ayarAc(true);
+          break;
+        } else {
+          it.durum = 'hata'; it.hata = (r && r.hata) || 'bilinmeyen hata';
+          await dbYaz(it);
+        }
+        ciz();
+      }
+    } finally { yukluyor = false; ciz(); }
+    var kalan = items.filter(function (x) { return x.durum !== 'tamam'; }).length;
+    if (!kalan && items.length) uyari('Tüm fotoğraflar yüklendi ✓', 'ok');
+  }
+
+  $('yukleBtn').addEventListener('click', function () { yukle(true); });
+  $('temizleBtn').addEventListener('click', async function () {
+    var bitenler = items.filter(function (x) { return x.durum === 'tamam'; });
+    for (var i = 0; i < bitenler.length; i++) await dbSil(bitenler[i].sn);
+    items = items.filter(function (x) { return x.durum !== 'tamam'; });
+    ciz();
+  });
+
+  window.addEventListener('online', function () { ciz(); yukle(); });
+  window.addEventListener('offline', ciz);
+  setInterval(function () {
+    if (navigator.onLine && items.some(function (x) { return x.durum === 'bekliyor'; })) yukle();
+  }, 30000);
+
+  /* ---------- Başlangıç ---------- */
+  $('dosya').value = ls('dosya'); $('kisi').value = ls('kisi');
+  $('dosya').addEventListener('input', function () { ls('dosya', this.value); });
+  $('kisi').addEventListener('input', function () { ls('kisi', this.value); });
+  gecmisCiz();
+
+  (async function () {
+    try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
+    try {
+      DB = await dbAc();
+      items = await dbHepsi();
+      items.forEach(function (x) { if (x.durum === 'yukleniyor') x.durum = 'bekliyor'; });
+    } catch (e) {
+      uyari('Telefon depolaması açılamadı. Uygulama düzgün çalışmayabilir.', 'hata');
+    }
+    if (!ayarVar()) ayarAc(true);
+    ciz(); yukle();
+  })();
+
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
+  }
+})();
+</script>
+</body>
+</html>
