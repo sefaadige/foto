@@ -1,6 +1,6 @@
 // Uygulama dosyalarını telefonda saklar, internet olmasa da açılır.
 // Güncelleme sonrası eski önbellek kalırsa AD değerini değiştirin (foto-v2 gibi).
-const AD = 'foto-v1';
+const AD = 'foto-v2';
 const DOSYALAR = ['./', 'index.html', 'manifest.json', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', (e) => {

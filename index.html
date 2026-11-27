@@ -176,8 +176,8 @@
   }
   async function kucult(blob) {
     try {
-      var c = await canvasYap(blob, 2560);
-      return await new Promise(function (res) { c.toBlob(res, 'image/jpeg', 0.9); });
+      var c = await canvasYap(blob, 2048);
+      return await new Promise(function (res) { c.toBlob(res, 'image/jpeg', 0.85); });
     } catch (e) { return null; }
   }
   async function kucukResim(blob) {
@@ -352,34 +352,44 @@
       items.forEach(function (x) { if (x.durum === 'hata' && x.blob) x.durum = 'bekliyor'; });
     }
     yukluyor = true;
-    try {
-      while (true) {
+    var dur = false;
+
+    async function isci() {
+      while (!dur) {
         var it = items.find(function (x) { return x.durum === 'bekliyor' && x.blob; });
-        if (!it) break;
+        if (!it) return;
         it.durum = 'yukleniyor'; ciz();
         var r;
         try { r = await gonder(it); }
         catch (e) {
-          it.durum = 'bekliyor'; ciz();
+          it.durum = 'bekliyor'; ciz(); dur = true;
           uyari('Bağlantı yok veya zayıf. İnternet gelince kendiliğinden devam eder.', '');
-          break;
+          return;
         }
         if (r && r.ok) {
           it.durum = 'tamam'; it.sira = r.sira; it.blob = null; it.hata = '';
           await dbYaz(it); uyari('');
         } else if (r && r.hata === 'yetki') {
-          it.durum = 'bekliyor'; ciz();
+          it.durum = 'bekliyor'; dur = true; ciz();
           uyari('Erişim kodu yanlış. Ayarlardan düzeltin.', 'hata'); ayarAc(true);
-          break;
+          return;
         } else {
           it.durum = 'hata'; it.hata = (r && r.hata) || 'bilinmeyen hata';
           await dbYaz(it);
         }
         ciz();
       }
-    } finally { yukluyor = false; ciz(); }
+    }
+
+    try {
+      await Promise.all([isci(), isci(), isci()]);
+    } finally {
+      yukluyor = false; ciz();
+    }
     var kalan = items.filter(function (x) { return x.durum !== 'tamam'; }).length;
     if (!kalan && items.length) uyari('Tüm fotoğraflar yüklendi ✓', 'ok');
+    // Yükleme sürerken yeni foto eklendiyse devam et
+    if (!dur && items.some(function (x) { return x.durum === 'bekliyor' && x.blob; })) yukle();
   }
 
   $('yukleBtn').addEventListener('click', function () { yukle(true); });
